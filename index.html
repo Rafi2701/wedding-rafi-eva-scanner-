@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wedding Rafi & Eva - Scanner</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f2ed;
+  margin: 0;
+  padding: 20px;
+  color: #263746;
+}
+.card {
+  background: white;
+  max-width: 480px;
+  margin: 20px auto;
+  padding: 22px;
+  border-radius: 16px;
+  box-shadow: 0 3px 15px #0001;
+}
+h2 { text-align: center; }
+button, input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  margin-top: 12px;
+  border-radius: 9px;
+  font-size: 16px;
+}
+button {
+  border: 0;
+  background: #263746;
+  color: white;
+  cursor: pointer;
+}
+.secondary { background: #dce2e4; color: #263746; }
+#reader { width: 100%; margin-top: 15px; }
+#result {
+  margin-top: 15px;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f1f3f4;
+}
+.hidden { display: none; }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h2>Wedding Rafi & Eva</h2>
+  <p style="text-align:center">
+    Sistem penerimaan tamu<br>
+    30 Januari 2027
+  </p>
+
+  <label>Nama petugas</label>
+  <input id="petugas" placeholder="Nama panitia">
+
+  <button onclick="startScanner()">MULAI SCAN QR</button>
+  <button class="secondary" onclick="stopScanner()">Hentikan Kamera</button>
+
+  <div id="reader"></div>
+  <div id="result">Silakan mulai scan QR tamu.</div>
+</div>
+
+<div class="card hidden" id="guestCard">
+  <h3 id="guestName"></h3>
+  <div id="guestInfo"></div>
+
+  <label>Jumlah anggota keluarga hadir</label>
+  <input id="jumlah" type="number" min="1" value="1">
+
+  <button onclick="confirmCheckin()">KONFIRMASI CHECK-IN</button>
+  <button class="secondary" onclick="resetGuest()">SCAN TAMU BERIKUTNYA</button>
+</div>
+
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzW2SCl_RSrRgg7v80ahwQHFAsmKqi2ZD2BOU-E5RpAOJyfYzpYYHfwzONaWXW0g9w8/exec';
+
+let scanner = null;
+let currentToken = '';
+let currentGuest = null;
+let busy = false;
+
+function msg(text) {
+  document.getElementById('result').textContent = text;
+}
+
+function apiCall(params) {
+  return new Promise((resolve, reject) => {
+    const callback = 'cb' + Date.now() +
+      Math.floor(Math.random() * 10000);
+
+    const script = document.createElement('script');
+    const query = new URLSearchParams({
+      ...params,
+      callback
+    });
+
+    window[callback] = data => {
+      resolve(data);
+      delete window[callback];
+      script.remove();
+    };
+
+    script.onerror = () => {
+      reject(new Error('Gagal menghubungi server.'));
+      delete window[callback];
+      script.remove();
+    };
+
+    script.src = API + '?' + query.toString();
+    document.body.appendChild(script);
+  });
+}
+
+async function startScanner() {
+  if (scanner) return;
+
+  try {
+    scanner = new Html5Qrcode('reader');
+
+    await scanner.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 230, height: 230 } },
+      async decodedText => {
+        if (busy) return;
+        busy = true;
+        await stopScanner();
+        await readToken(decodedText);
+      },
+      () => {}
+    );
+
+    msg('Kamera aktif. Arahkan ke QR tamu.');
+  } catch (error) {
+    scanner = null;
+    msg('Kamera gagal dibuka: ' + error);
+  }
+}
+
+async function stopScanner() {
+  if (scanner) {
+    try {
+      if (scanner.isScanning) await scanner.stop();
+      scanner.clear();
+    } catch (e) {}
+    scanner = null;
+  }
+}
+
+async function readToken(token) {
+  currentToken = String(token).trim();
+
+  try {
+    msg('Memeriksa QR tamu...');
+
+    const data = await apiCall({
+      api: 'lookup',
+      token: currentToken
+    });
+
+    if (!data.ok) {
+      msg(data.message);
+      busy = false;
+      return;
+    }
+
+    currentGuest = data;
+
+    document.getElementById('guestName').textContent =
+      data.name;
+
+    document.getElementById('guestInfo').textContent =
+      'Kuota: ' + data.quota +
+      ' orang | Status: ' + data.status +
+      ' | Sudah hadir: ' + data.hadir;
+
+    document.getElementById('jumlah').value = 1;
+    document.getElementById('jumlah').max =
+      Math.max(1, data.quota - data.hadir);
+
+    document.getElementById('guestCard')
+      .classList.remove('hidden');
+
+    msg(data.status === 'HADIR'
+      ? 'QR ini sudah pernah digunakan.'
+      : 'QR valid. Silakan konfirmasi.');
+  } catch (error) {
+    msg(error.message);
+  }
+
+  busy = false;
+}
+
+async function confirmCheckin() {
+  if (!currentGuest) return;
+
+  const jumlah = document.getElementById('jumlah').value;
+  const petugas = document.getElementById('petugas').value;
+
+  try {
+    msg('Menyimpan check-in...');
+
+    const data = await apiCall({
+      api: 'checkin',
+      token: currentToken,
+      jumlahHadir: jumlah,
+      petugas: petugas
+    });
+
+    msg(data.message);
+
+    if (data.ok) {
+      document.getElementById('guestInfo').textContent =
+        'Check-in berhasil: ' + data.hadir +
+        ' dari kuota ' + data.quota + ' orang.';
+    }
+  } catch (error) {
+    msg(error.message);
+  }
+}
+
+function resetGuest() {
+  currentToken = '';
+  currentGuest = null;
+  busy = false;
+
+  document.getElementById('guestCard')
+    .classList.add('hidden');
+
+  msg('Siap scan tamu berikutnya.');
+  startScanner();
+}
+</script>
+
+</body>
+</html>
