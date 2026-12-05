@@ -260,12 +260,25 @@ async function loadDashboard() {
     }
 
     box.innerHTML = `
-      <h3>RINGKASAN KEHADIRAN</h3>
-      <p>Total undangan: ${data.totalUndangan}</p>
-      <p>Total kuota: ${data.totalKuota} orang</p>
-      <p>Keluarga hadir: ${data.keluargaHadir}</p>
-      <p>Orang hadir: ${data.orangHadir}</p>
-    `;
+  <h3>RINGKASAN KEHADIRAN</h3>
+
+  <p>Total undangan: ${data.totalUndangan}</p>
+  <p>Total kuota: ${data.totalKuota} orang</p>
+  <p>Keluarga hadir: ${data.keluargaHadir}</p>
+  <p>Orang hadir: ${data.orangHadir}</p>
+
+  <hr>
+  <h3>RINCIAN PER KATEGORI</h3>
+
+  ${Object.entries(data.kategori || {}).map(([nama, item]) => `
+    <div style="margin-bottom:15px">
+      <h4>${nama}</h4>
+      <p>Jumlah undangan: ${item.undangan}</p>
+      <p>Keluarga check-in: ${item.hadir}</p>
+      <p>Orang hadir: ${item.orangHadir}</p>
+    </div>
+  `).join('')}
+`;
 
   } catch (error) {
     box.textContent = 'Gagal memuat: ' + error.message;
