@@ -271,7 +271,8 @@ async function loadDashboard() {
     box.textContent = 'Gagal memuat: ' + error.message;
   }
 }  
-loadDashboard();  
+loadDashboard();
+setInterval(loadDashboard, 10000);
 </script>
 
 </body>
