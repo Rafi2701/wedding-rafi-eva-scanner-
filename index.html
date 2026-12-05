@@ -75,12 +75,14 @@ button {
 
   <button onclick="confirmCheckin()">KONFIRMASI CHECK-IN</button>
   <button class="secondary" onclick="resetGuest()">SCAN TAMU BERIKUTNYA</button>
-  <button class="secondary" onclick="loadDashboard()">
+ 
+</div>
+
+<button class="secondary" onclick="loadDashboard()">
   PERBARUI RINGKASAN KEHADIRAN
 </button>
 <div id="dashboard" class="result">
   Ringkasan belum dimuat.
-</div>
 </div>
 
 <script>
@@ -224,6 +226,7 @@ async function confirmCheckin() {
       document.getElementById('guestInfo').textContent =
         'Check-in berhasil: ' + data.hadir +
         ' dari kuota ' + data.quota + ' orang.';
+      await loadDashboard();
     }
   } catch (error) {
     msg(error.message);
@@ -241,6 +244,34 @@ function resetGuest() {
   msg('Siap scan tamu berikutnya.');
   startScanner();
 }
+async function loadDashboard() {
+  const box = document.getElementById('dashboard');
+
+  box.textContent = 'Memuat ringkasan kehadiran...';
+
+  try {
+    const data = await apiCall({
+      api: 'dashboard'
+    });
+
+    if (!data.ok) {
+      box.textContent = data.message || 'Gagal memuat dashboard.';
+      return;
+    }
+
+    box.innerHTML = `
+      <h3>RINGKASAN KEHADIRAN</h3>
+      <p>Total undangan: ${data.totalUndangan}</p>
+      <p>Total kuota: ${data.totalKuota} orang</p>
+      <p>Keluarga hadir: ${data.keluargaHadir}</p>
+      <p>Orang hadir: ${data.orangHadir}</p>
+    `;
+
+  } catch (error) {
+    box.textContent = 'Gagal memuat: ' + error.message;
+  }
+}  
+loadDashboard();  
 </script>
 
 </body>
